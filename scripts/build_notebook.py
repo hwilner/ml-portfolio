@@ -9,6 +9,11 @@ JSON that nbformat can execute.
 Usage:
     python scripts/build_notebook.py                    # build all
     python scripts/build_notebook.py 01-causal-inference # build one topic
+
+The committed notebooks were generated with nbformat 5.11.1. The 5.x major
+writes the nbformat v4 JSON format, which is stable within the major, so the
+build is reproducible as long as the cell identifiers are deterministic --
+which they are, since nbformat's own random identifiers are replaced below.
 """
 from __future__ import annotations
 
