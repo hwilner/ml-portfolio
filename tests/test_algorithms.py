@@ -34,6 +34,76 @@ from ml_from_scratch.linear_regression import (  # noqa: E402
 from ml_from_scratch.perceptron import Perceptron  # noqa: E402
 
 
+def _make_fit_data() -> tuple:
+    """Build a small regression problem with two informative features.
+
+    Returns:
+        tuple: ``(X, y)`` where ``X`` is ``(400, 2)`` and ``y`` is ``(400,)``.
+    """
+    rng = np.random.default_rng(11)
+    X = rng.normal(size=(400, 2))
+    y = X[:, 0] * 1.0 + X[:, 1] * 0.6 + rng.normal(scale=0.05, size=400)
+    return X, y
+
+
+_FIT_X, _FIT_Y = _make_fit_data()
+
+
+def _fit_kwargs() -> dict:
+    """Return the training options shared by the regularisation tests.
+
+    Returns:
+        dict: Keyword arguments for :class:`LinearRegression`.
+    """
+    return {
+        "n_epochs": 2000,
+        "learning_rate": 0.1,
+        "early_stopping": False,
+        "val_size": 0.0,
+        "random_state": 0,
+    }
+
+
+def _fit_with_and_without_penalty(penalty: str, l1_ratio: float):
+    """Fit the same data twice, once unpenalised and once penalised.
+
+    Args:
+        penalty: Penalty form to compare against, ``"l1"`` or ``"l2"``.
+        l1_ratio: Blend ratio to pass to the penalised fit.
+
+    Returns:
+        tuple: The plain ``LinearRegression`` and the penalised one.
+    """
+    plain = LinearRegression(alpha=0.0, penalty="none", **_fit_kwargs()).fit(
+        _FIT_X, _FIT_Y
+    )
+    penalised = LinearRegression(
+        alpha=0.01, penalty=penalty, l1_ratio=l1_ratio, **_fit_kwargs()
+    ).fit(_FIT_X, _FIT_Y)
+    return plain, penalised
+
+
+def _numerical_gradient(fn, weights: np.ndarray, eps: float = 1e-6) -> np.ndarray:
+    """Approximate the gradient of ``fn`` at ``weights`` by finite differences.
+
+    Args:
+        fn: Scalar function to differentiate.
+        weights: Point at which to differentiate, shape ``(n_features,)``.
+        eps: Step size of the central difference.
+
+    Returns:
+        numpy.ndarray: Numerical gradient, shape ``(n_features,)``.
+    """
+    gradient = np.zeros_like(weights, dtype=float)
+    for i in range(weights.size):
+        forward = weights.copy()
+        backward = weights.copy()
+        forward[i] += eps
+        backward[i] -= eps
+        gradient[i] = (fn(forward) - fn(backward)) / (2.0 * eps)
+    return gradient
+
+
 class TestShannonEntropy:
     """Entropy behaves as the textbook formula predicts."""
 
@@ -322,10 +392,103 @@ class TestLinearRegression:
 
     def test_rejects_bad_penalty(self):
         try:
-            LinearRegression(penalty="elastic")
+            LinearRegression(penalty="elastic-net")
         except ValueError:
             return
         raise AssertionError("expected ValueError for an unknown penalty")
+
+
+class TestRegularisationContract:
+    """The penalty value and the penalty gradient describe one objective.
+
+    The two used to be separate implementations of the same idea and had
+    drifted apart, so the number reported in ``loss_curve_`` was not the
+    number the optimiser was minimising.
+    """
+
+    PENALTIES = ("l1", "l2", "elastic")
+    L1_RATIOS = (0.0, 0.25, 0.5, 1.0)
+
+    def test_penalty_value_and_gradient_are_the_same_function(self):
+        """The gradient must be the exact derivative of the penalty value."""
+        weights = np.array([0.7, -1.3, 2.1])
+        for penalty in self.PENALTIES:
+            for l1_ratio in self.L1_RATIOS:
+                model = LinearRegression(
+                    alpha=1.0, penalty=penalty, l1_ratio=l1_ratio
+                )
+                analytic = model._penalty_gradient(weights)
+                numeric = _numerical_gradient(model._regularisation, weights)
+                assert np.allclose(analytic, numeric, rtol=1e-4, atol=1e-6), (
+                    f"penalty={penalty!r}, l1_ratio={l1_ratio}: gradient "
+                    f"{analytic} is not the derivative of the penalty value "
+                    f"{numeric}"
+                )
+
+    def test_l1_penalty_still_applies_at_zero_l1_ratio(self):
+        """Regression test: the L1 gradient was scaled by l1_ratio.
+
+        At ``l1_ratio=0.0`` the gradient was exactly zero, so the model fitted
+        plain OLS while ``loss_curve_`` still reported a penalty.
+        """
+        plain, penalised = _fit_with_and_without_penalty(
+            penalty="l1", l1_ratio=0.0
+        )
+        assert not np.allclose(plain.coef_, penalised.coef_), (
+            "the L1 penalty had no effect at l1_ratio=0.0"
+        )
+        assert abs(penalised.coef_[1]) < abs(plain.coef_[1]), (
+            "the L1 penalty should shrink the coefficient"
+        )
+
+    def test_l2_penalty_still_applies_at_unit_l1_ratio(self):
+        """Regression test: the L2 gradient was scaled by (1 - l1_ratio).
+
+        At ``l1_ratio=1.0`` the gradient was exactly zero, so the model fitted
+        plain OLS while ``loss_curve_`` still reported a penalty.
+        """
+        plain, penalised = _fit_with_and_without_penalty(
+            penalty="l2", l1_ratio=1.0
+        )
+        assert not np.allclose(plain.coef_, penalised.coef_), (
+            "the L2 penalty had no effect at l1_ratio=1.0"
+        )
+        assert abs(penalised.coef_[1]) < abs(plain.coef_[1]), (
+            "the L2 penalty should shrink the coefficient"
+        )
+
+    def test_elastic_penalty_is_the_documented_blend(self):
+        """l1_ratio=0 must be pure L2 and l1_ratio=1 must be pure L1."""
+        common = _fit_kwargs()
+        for l1_ratio, pure in ((0.0, "l2"), (1.0, "l1")):
+            blended = LinearRegression(
+                alpha=0.01, penalty="elastic", l1_ratio=l1_ratio, **common
+            ).fit(_FIT_X, _FIT_Y)
+            reference = LinearRegression(
+                alpha=0.01, penalty=pure, **common
+            ).fit(_FIT_X, _FIT_Y)
+            assert np.allclose(blended.coef_, reference.coef_), (
+                f"elastic at l1_ratio={l1_ratio} must equal the {pure} penalty"
+            )
+
+    def test_penalty_value_matches_the_documented_closed_form(self):
+        """The reported penalty must be the formula in the class docstring."""
+        weights = np.array([0.7, -1.3, 2.1])
+        l1 = float(np.abs(weights).sum())
+        l2 = float(np.dot(weights, weights))
+
+        model = LinearRegression(alpha=0.5, penalty="l1")
+        assert abs(model._regularisation(weights) - 0.5 * l1) < 1e-12
+
+        model = LinearRegression(alpha=0.5, penalty="l2")
+        assert abs(model._regularisation(weights) - 0.5 * l2) < 1e-12
+
+        for l1_ratio in self.L1_RATIOS:
+            model = LinearRegression(
+                alpha=0.5, penalty="elastic", l1_ratio=l1_ratio
+            )
+            expected = 0.5 * ((1.0 - l1_ratio) * l2 + l1_ratio * l1)
+            assert abs(model._regularisation(weights) - expected) < 1e-12
 
 
 class TestDecisionTree:
@@ -405,6 +568,58 @@ class TestDecisionTree:
         X = rng.normal(size=(120, 2))
         y = (X[:, 0] > 0).astype(int)
         tree = DecisionTreeClassifier().fit(X, y)
+        proba_argmax = tree.classes_[tree.predict_proba(X).argmax(axis=1)]
+        assert np.array_equal(proba_argmax, tree.predict(X))
+
+    def test_refit_rebuilds_the_leaf_distribution_cache(self):
+        """Regression test: predict_proba raised KeyError after a refit.
+
+        The leaf distributions were cached per node and never discarded, so a
+        second fit replaced the tree with new nodes that the stale cache did
+        not contain.
+        """
+        rng = np.random.default_rng(6)
+        X = rng.normal(size=(120, 2))
+        y = (X[:, 0] > 0).astype(int)
+        tree = DecisionTreeClassifier()
+
+        tree.fit(X, y)
+        first = tree.predict_proba(X)
+        assert first.shape == (120, 2)
+
+        tree.fit(X, y)
+        second = tree.predict_proba(X)
+        assert second.shape == (120, 2), "predict_proba failed after a refit"
+        assert np.allclose(first, second), (
+            "the probabilities after a refit must come from the refitted tree"
+        )
+
+    def test_refit_on_different_data_changes_the_probabilities(self):
+        """A refit on different data must not report the old tree's numbers."""
+        rng = np.random.default_rng(7)
+        X = rng.normal(size=(120, 2))
+        y = (X[:, 0] > 0).astype(int)
+        tree = DecisionTreeClassifier().fit(X, y)
+        before = tree.predict_proba(X)
+
+        X2 = rng.normal(size=(120, 2)) + 5.0
+        y2 = (X2[:, 0] > 5.0).astype(int)
+        tree.fit(X2, y2)
+        after = tree.predict_proba(X2)
+
+        assert np.allclose(after.sum(axis=1), 1.0), (
+            "the probabilities after a refit must belong to the refitted tree"
+        )
+        assert not np.allclose(before.mean(axis=0), after.mean(axis=0)), (
+            "the refitted tree should not report the previous tree's averages"
+        )
+
+    def test_predict_and_predict_proba_agree_after_a_refit(self):
+        rng = np.random.default_rng(8)
+        X = rng.normal(size=(80, 2))
+        y = (X[:, 0] > 0).astype(int)
+        tree = DecisionTreeClassifier().fit(X, y)
+        tree.fit(X, y)
         proba_argmax = tree.classes_[tree.predict_proba(X).argmax(axis=1)]
         assert np.array_equal(proba_argmax, tree.predict(X))
 

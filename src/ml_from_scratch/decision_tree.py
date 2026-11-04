@@ -197,6 +197,10 @@ class DecisionTreeClassifier:
         self.classes_ = None
         self.max_depth_ = 0
         self.n_nodes_ = 0
+        # Cache for the leaf class distributions, keyed by node identity. It
+        # belongs to one particular tree and is dropped whenever the tree is
+        # rebuilt, because a refit produces nodes that are different objects.
+        self._leaf_dist_cache = None
 
     def _best_split(self, X: np.ndarray, y: np.ndarray):
         """Search every feature and midpoint for the highest-gain split.
@@ -332,6 +336,11 @@ class DecisionTreeClassifier:
         self.classes_ = np.unique(y)
         self.n_nodes_ = 0
         self.max_depth_ = 0
+        # The cached leaf distributions describe the previous tree. A refit
+        # builds brand-new nodes, so the old cache would be looked up with
+        # keys that are no longer in it, and predict_proba would raise
+        # KeyError. Drop it before the tree is replaced.
+        self._leaf_dist_cache = None
         self.tree_ = self._build(X, y, depth=0)
         return self
 
@@ -444,7 +453,9 @@ class DecisionTreeClassifier:
         """dict: Mapping from leaf node to its class-probability vector.
 
         Built lazily on first access and cached, since it is only needed by
-        :meth:`predict_proba`.
+        :meth:`predict_proba`. The cache belongs to one particular tree;
+        :meth:`fit` discards it, because a refit builds new nodes and the old
+        keys would no longer be present.
 
         Returns:
             dict: Keyed by identity of each leaf ``_Node``.

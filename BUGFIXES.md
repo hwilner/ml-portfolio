@@ -9,7 +9,7 @@ the record of what was wrong, what it cost, and how each one was verified.
 The packages are verified separately:
 
 ```
-48 behavioural tests    54 doctests    2 fetch-script doctests    0 failures
+59 behavioural tests    54 doctests    3 fetch-script doctests    0 failures
 ```
 
 ---
