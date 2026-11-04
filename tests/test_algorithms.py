@@ -571,6 +571,58 @@ class TestDecisionTree:
         proba_argmax = tree.classes_[tree.predict_proba(X).argmax(axis=1)]
         assert np.array_equal(proba_argmax, tree.predict(X))
 
+    def test_refit_rebuilds_the_leaf_distribution_cache(self):
+        """Regression test: predict_proba raised KeyError after a refit.
+
+        The leaf distributions were cached per node and never discarded, so a
+        second fit replaced the tree with new nodes that the stale cache did
+        not contain.
+        """
+        rng = np.random.default_rng(6)
+        X = rng.normal(size=(120, 2))
+        y = (X[:, 0] > 0).astype(int)
+        tree = DecisionTreeClassifier()
+
+        tree.fit(X, y)
+        first = tree.predict_proba(X)
+        assert first.shape == (120, 2)
+
+        tree.fit(X, y)
+        second = tree.predict_proba(X)
+        assert second.shape == (120, 2), "predict_proba failed after a refit"
+        assert np.allclose(first, second), (
+            "the probabilities after a refit must come from the refitted tree"
+        )
+
+    def test_refit_on_different_data_changes_the_probabilities(self):
+        """A refit on different data must not report the old tree's numbers."""
+        rng = np.random.default_rng(7)
+        X = rng.normal(size=(120, 2))
+        y = (X[:, 0] > 0).astype(int)
+        tree = DecisionTreeClassifier().fit(X, y)
+        before = tree.predict_proba(X)
+
+        X2 = rng.normal(size=(120, 2)) + 5.0
+        y2 = (X2[:, 0] > 5.0).astype(int)
+        tree.fit(X2, y2)
+        after = tree.predict_proba(X2)
+
+        assert np.allclose(after.sum(axis=1), 1.0), (
+            "the probabilities after a refit must belong to the refitted tree"
+        )
+        assert not np.allclose(before.mean(axis=0), after.mean(axis=0)), (
+            "the refitted tree should not report the previous tree's averages"
+        )
+
+    def test_predict_and_predict_proba_agree_after_a_refit(self):
+        rng = np.random.default_rng(8)
+        X = rng.normal(size=(80, 2))
+        y = (X[:, 0] > 0).astype(int)
+        tree = DecisionTreeClassifier().fit(X, y)
+        tree.fit(X, y)
+        proba_argmax = tree.classes_[tree.predict_proba(X).argmax(axis=1)]
+        assert np.array_equal(proba_argmax, tree.predict(X))
+
     def test_single_class_is_rejected(self):
         try:
             DecisionTreeClassifier().fit(np.zeros((5, 2)), np.zeros(5))
