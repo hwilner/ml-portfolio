@@ -187,6 +187,107 @@ OOM-killed with exit 137 before printing anything.
 does not break the call that uses it correctly, it breaks the one that used it
 by position, and it fails far from the edit.
 
+### 10. A regularisation term whose value and gradient were different functions
+
+Found in the package rather than in a notebook, and it is the same failure
+mode as the bugs above: nothing raises, the numbers are just wrong.
+
+`LinearRegression` implemented the penalty twice — once as the value added to
+the loss, once as the gradient applied to the weights — and the two copies
+had drifted apart:
+
+```python
+_regularisation:        penalty="l1"  ->  alpha * sum|w|
+_penalty_gradient:      penalty="l1"  ->  alpha * l1_ratio * sign(w)
+```
+
+So `loss_curve_` reported a penalty that was not the penalty being
+minimised. With the default `l1_ratio=0.5` the penalty gradient was exactly
+**half** its true value.
+
+Two settings made the penalty **completely inert** while it still appeared in
+the reported loss: `penalty="l1", l1_ratio=0.0` and
+`penalty="l2", l1_ratio=1.0` both produced a gradient of exactly zero, so the
+model fitted plain OLS and the loss curve reported a penalty that was not
+being applied.
+
+`l1_ratio` could not do what its docstring said either. The elastic-net
+blend was implemented in `_regularisation`, but `__init__` rejected every
+`penalty` value that could reach it, so the blend was dead code and
+`l1_ratio` only ever rescaled the gradient wrongly. The two docstrings also
+disagreed on direction: the class docstring said `r=1` is L2 (ridge) and
+`r=0` is L1 (lasso), the `__init__` docstring said the opposite, and the
+class docstring's formula carried a `1/2` factor on the L1 term that matched
+nothing.
+
+*Fix:* the value and the gradient are now exact derivatives of one another
+for every penalty and every ratio; the elastic blend is reachable, so
+`l1_ratio` does what the `__init__` docstring describes; the class
+docstring's objective was corrected to the one implemented.
+
+*Verified* by finite differences against the penalty value across every
+penalty and every ratio, and end to end by checking that the penalty still
+shrinks a coefficient at the two settings that used to switch it off.
+Reintroducing each of the three original defects turns the new tests red.
+
+### 11. A decision tree that could not be refitted
+
+```python
+tree.fit(X, y)
+tree.predict_proba(X)     # fine
+tree.fit(X, y)
+tree.predict_proba(X)     # KeyError: <ml_from_scratch.decision_tree._Node ...>
+```
+
+The leaf class distributions were cached per node and never discarded, so a
+second fit replaced the tree with new nodes that the stale cache did not
+contain. The error named an opaque object rather than the operation that
+failed, and it happened on an entirely ordinary use of the estimator.
+
+*Fix:* `fit` drops the cache before the tree is replaced.
+
+*Verified* by three tests: `predict_proba` succeeds after a refit and
+reports the refitted tree's numbers, the probabilities change when the refit
+uses different data, and `predict` and `predict_proba` still agree after a
+refit. Removing the invalidation turns two of them red with the original
+`KeyError`.
+
+---
+
+## The verification machinery
+
+Three defects were about a claim being checkable rather than about the
+algorithms, and they are recorded here for the same reason the rest of this
+file exists: the repository was making claims nothing was enforcing.
+
+**The repository had no CI at all**, although `RETROSPECTIVE.md` names CI as
+"the single most valuable addition". There is now a workflow that runs the
+behavioural tests, the package doctests and the fetch-script doctests on
+three Python versions, rebuilds every notebook from its `.py` source and
+fails if a committed `.ipynb` differs, and checks that the counts quoted in
+the documents still match the repository.
+
+**The notebook build was not reproducible.** `nbformat` assigns every cell a
+random identifier, so rebuilding an unchanged source produced a diff in all
+21 generated notebooks. No "rebuild and compare" check could be written at
+all, and the convention "edit the `.py`, never the `.ipynb`" was
+unenforceable. The builder now assigns position-based identifiers, and the
+committed notebooks were regenerated — a diff of identifiers only, no
+notebook content changed.
+
+**A missing optional dependency produced an unhelpful error.** With neither
+`fuzzy` nor `abydos` installed, `nysiis_compat` bound the name to `None`,
+so every call failed with `TypeError: 'NoneType' object is not callable`,
+which names neither the missing dependency nor the way to install it. The
+module still imports; the call now raises an `ImportError` naming both
+packages.
+
+The documentation-count check deserves a note of its own, because it found a
+stale number in this repository's own documentation on its first run: the
+documents quoted *two* fetch-script doctests while `scripts/fetch_data.py` has
+three. A number quoted in prose is a claim, and a claim nothing checks is a
+hope.
+
 ---
 
 ## API removals
@@ -223,6 +324,8 @@ thing.
 | `tol` documented but never read | early stopping fired on floating-point noise, or never fired at all |
 | `error()` returned a count of *correct* predictions | the training loop's stopping condition was true forever |
 | both perceptron update branches identical | the rule could not learn; the sign has to come from the branch |
+| the penalty value and the penalty gradient were different functions | the loss curve reported a penalty that was not the one being minimised |
+| `l1_ratio=0` with `penalty="l1"` (or `l1_ratio=1` with `penalty="l2"`) | the penalty gradient was exactly zero: plain OLS, reported as penalised |
 
 ---
 
@@ -242,6 +345,8 @@ thing.
 | `AttributeError: 'DataFrame' has no attribute 'as_matrix'` | pandas 1.0 removal |
 | `AttributeError: 'NoneType' object has no attribute 'generate'` | `search_space=None` is not a valid TPOT 1.x value |
 | `exit 137` | 2000×2000 images (bug 9) |
+| `KeyError: <_Node object>` | the decision tree's leaf-distribution cache survived a refit (bug 11) |
+| `TypeError: 'NoneType' object is not callable` | `nysiis_compat` bound the name to `None` when no NYSIIS backend was installed |
 
 ---
 
