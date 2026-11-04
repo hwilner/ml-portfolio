@@ -16,6 +16,14 @@ had three defects that made it unrunnable, all corrected here:
 The notebook was also titled "mini batch" while computing a full-batch update;
 the batch size is now a real parameter.
 
+A fourth defect was found in this module rather than in the notebook: the
+penalty *value* reported in ``loss_curve_`` and the penalty *gradient* that
+drove the updates were different functions, so the number in the loss curve
+was not the number being minimised, and ``l1_ratio`` could silently switch a
+penalty off entirely. The penalty value and its gradient are now exact
+derivatives of one another, and ``l1_ratio`` performs the blend its docstring
+describes.
+
 Example:
     >>> import numpy as np
     >>> from ml_from_scratch.linear_regression import LinearRegression
@@ -203,11 +211,14 @@ class LinearRegression:
     .. math::
 
         J(\\mathbf{w}) = \\frac{1}{n} \\sum_{i} (\\hat{y}_i - y_i)^2
-            + \\alpha \\left( r \\lVert \\mathbf{w} \\rVert_2^2
-            + \\frac{1 - r}{2} \\lVert \\mathbf{w} \\rVert_1 \\right)
+            + \\alpha \\left( (1 - r) \\lVert \\mathbf{w} \\rVert_2^2
+            + r \\lVert \\mathbf{w} \\rVert_1 \\right)
 
-    where :math:`r` interpolates between L2 (ridge, ``r=1``) and L1 (lasso,
-    ``r=0``) penalties. Setting ``alpha=0`` recovers plain OLS.
+    where :math:`r` is ``l1_ratio``, which interpolates between L2 (ridge,
+    :math:`r = 0`) and L1 (lasso, :math:`r = 1`). Setting ``alpha=0`` recovers
+    plain OLS. The ``penalty`` argument selects a form directly and overrides
+    :math:`r`: ``"l1"`` is pure L1, ``"l2"`` is pure L2, ``"elastic"`` uses the
+    blend above, and ``"none"`` switches the penalty off.
 
     Features are min-max scaled before optimisation and predictions are mapped
     back to the original scale. Scaling matters here: the gradient step size is
@@ -257,10 +268,13 @@ class LinearRegression:
             n_epochs: Maximum passes over the training data.
             learning_rate: Gradient-descent step size.
             alpha: Total regularisation strength. ``0`` disables it.
-            l1_ratio: Blend between L1 and L2 in ``[0, 1]``. ``1`` is pure L1,
-                ``0`` is pure L2. Ignored when ``penalty`` is ``"none"``.
-            penalty: One of ``"l1"``, ``"l2"`` or ``"none"``. Selects the
-                penalty form directly, overriding ``l1_ratio``.
+            l1_ratio: Blend between L1 and L2 in ``[0, 1]``, used by the
+                ``"elastic"`` penalty. ``1`` is pure L1, ``0`` is pure L2.
+                Ignored by the ``"l1"``, ``"l2"`` and ``"none"`` penalties,
+                which select their own form.
+            penalty: One of ``"l1"``, ``"l2"``, ``"elastic"`` or ``"none"``.
+                Selects the penalty form directly, overriding ``l1_ratio``
+                except for ``"elastic"``, which uses it as the blend.
             batch_size: Samples per update. ``None`` selects full-batch
                 gradient descent, which is deterministic. An integer enables
                 mini-batch updates.
@@ -298,9 +312,9 @@ class LinearRegression:
             raise ValueError(f"tol must be non-negative, got {tol}.")
         if batch_size is not None and batch_size <= 0:
             raise ValueError(f"batch_size must be positive, got {batch_size}.")
-        if penalty not in {"l1", "l2", "none"}:
+        if penalty not in {"l1", "l2", "elastic", "none"}:
             raise ValueError(
-                f"penalty must be 'l1', 'l2' or 'none', got {penalty!r}."
+                f"penalty must be 'l1', 'l2', 'elastic' or 'none', got {penalty!r}."
             )
 
         self.n_epochs = n_epochs
@@ -335,16 +349,24 @@ class LinearRegression:
         Returns:
             float: Penalty contribution to the total loss, or ``0.0`` when
             regularisation is disabled.
+
+        Note:
+            This value and :meth:`_penalty_gradient` must be the value and the
+            gradient of the *same* function. They were not: the gradient
+            carried an extra ``l1_ratio`` factor that the value did not, which
+            made the penalty in ``loss_curve_`` disagree with the penalty the
+            optimiser was actually applying.
         """
         if self.alpha == 0.0 or self.penalty == "none":
             return 0.0
         if self.penalty == "l1":
-            return self.alpha * np.abs(weights).sum()
+            return self.alpha * float(np.abs(weights).sum())
         if self.penalty == "l2":
             return self.alpha * float(np.dot(weights, weights))
+        # Elastic net: the L2 and L1 terms blend according to l1_ratio.
         l2 = float(np.dot(weights, weights))
         l1 = float(np.abs(weights).sum())
-        return self.alpha * ((1 - self.l1_ratio) * l2 + self.l1_ratio * l1)
+        return self.alpha * ((1.0 - self.l1_ratio) * l2 + self.l1_ratio * l1)
 
     @staticmethod
     def _loss(
@@ -527,13 +549,21 @@ class LinearRegression:
         Returns:
             numpy.ndarray: Penalty gradient shaped like ``weights``, or zeros
             when regularisation is disabled.
+
+        Note:
+            This is the exact gradient of :meth:`_regularisation`. The two were
+            separate implementations of the same idea and had drifted apart:
+            the gradient scaled the penalty by ``l1_ratio`` while the value did
+            not, so at ``l1_ratio=0`` with ``penalty="l1"`` (or ``l1_ratio=1``
+            with ``penalty="l2"``) the gradient was exactly zero and the
+            penalty was inert while still appearing in the reported loss.
         """
         if self.alpha == 0.0 or self.penalty == "none":
             return np.zeros_like(weights)
         if self.penalty == "l1":
-            return self.alpha * self.l1_ratio * np.sign(weights)
+            return self.alpha * np.sign(weights)
         if self.penalty == "l2":
-            return 2.0 * self.alpha * (1.0 - self.l1_ratio) * weights
+            return 2.0 * self.alpha * weights
         return self.alpha * (
             (1.0 - self.l1_ratio) * 2.0 * weights
             + self.l1_ratio * np.sign(weights)
