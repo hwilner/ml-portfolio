@@ -1,5 +1,7 @@
 # Machine Learning & Data Science Projects
 
+[![CI](https://github.com/hwilner/ml-portfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/hwilner/ml-portfolio/actions/workflows/ci.yml)
+
 A collection of applied machine-learning, statistics and data-analysis projects,
 built as a record of practical work: statistical reasoning, algorithm
 implementation from first principles, and end-to-end modelling pipelines.
@@ -39,7 +41,7 @@ reusable now also exist as a tested, installable Python package under
    by hypothesis tests.
 2. **The `ml_from_scratch` package** ([`src/ml_from_scratch/`](src/ml_from_scratch/))
    — perceptron, linear regression with regularisation, and a CART decision
-   tree, all written against NumPy alone, all covered by 48 behavioural tests.
+   tree, all written against NumPy alone, all covered by 59 behavioural tests.
    This is the part that is engineered rather than exploratory.
 
 For a full competency-by-competency breakdown, see **[SKILLS.md](SKILLS.md)**.
@@ -64,7 +66,7 @@ For the debugging record, see **[BUGFIXES.md](BUGFIXES.md)**.
 │   ├── 05-algorithms-from-scratch/  ← exploratory algorithm notebooks
 │   └── 06-sql/                ← relational analysis
 ├── src/ml_from_scratch/       ← the tested, reusable implementations
-├── tests/                     ← 48 behavioural tests
+├── tests/                     ← 59 behavioural tests
 ├── data/                      ← small datasets, committed
 ├── scripts/fetch_data.py      ← downloads the datasets too large for git
 ├── requirements.txt
@@ -186,7 +188,7 @@ with `Args:`, `Returns:`, `Raises:` and a runnable `Example:`.
 ### Quality bar
 
 ```
-48 behavioural tests    54 doctests    0 failures
+59 behavioural tests    54 doctests    0 failures
 ```
 
 The tests do not just check that functions return values. They check that the
@@ -307,14 +309,31 @@ current state:
 ```
 19 notebooks    19 passing    0 failing
 
-src/ml_from_scratch    48 tests + 54 doctests, 0 failures
-scripts/fetch_data.py  2 doctests, 0 failures
+src/ml_from_scratch    59 tests + 54 doctests, 0 failures
+scripts/fetch_data.py  3 doctests, 0 failures
 ```
 
 Notebooks that need data they cannot download generate a **clearly-labelled
 synthetic stand-in** and print a warning, so a fresh clone still runs end to
 end. Where that happens, every figure is titled `SYNTHETIC DATA` and any
 accuracy printed alongside describes synthetic shapes rather than photographs.
+
+### What runs automatically
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+| Job | What it checks |
+|---|---|
+| `package` | the behavioural tests, the package doctests and the fetch-script doctests, on Python 3.10, 3.11 and 3.12 |
+| `notebooks-in-sync` | rebuilds every notebook from its `.py` source and fails if a committed `.ipynb` differs |
+| `documentation` | fails if a count quoted in these documents no longer matches the repository |
+
+Notebook *execution* is not part of CI, and the reason is worth stating:
+two of the notebooks need third-party corpora that are fetched rather than
+committed, and they exit with a clear message when the data is absent. A CI
+job that ran them would be red on a fresh clone for a reason that has nothing
+to do with the code. Executing the notebooks stays a local step, listed in
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Bugs found and fixed
 

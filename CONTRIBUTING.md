@@ -33,6 +33,7 @@ data it cannot download must say so on every figure - not only in this file.
 pytest tests/ -v                          # package tests
 python -m pytest --doctest-modules src/   # package doctests
 python -m doctest scripts/fetch_data.py   # fetch-script doctests
+python scripts/build_notebook.py          # rebuild the notebooks from their sources
 jupyter nbconvert --to notebook --execute --stdout notebooks/**/*.ipynb > /dev/null
 ```
 
@@ -40,6 +41,21 @@ All of it must be green, **including the notebooks**. Reading a notebook is not
 verification - three of the worst bugs in this repository's history
 (`BUGFIXES.md`) raised no exception at all. They were only visible in the
 printed numbers.
+
+The first four commands are what CI runs, on every push and pull request, on
+Python 3.10, 3.11 and 3.12. The notebook execution is the one that stays
+local: two notebooks need third-party corpora that are fetched rather than
+committed, and they exit with a clear message when the data is absent.
+
+**If you edit a notebook's `.py` source, rebuild it.** `python
+scripts/build_notebook.py` must leave `git status` clean, because CI rebuilds
+the notebooks and fails if any committed `.ipynb` differs from its source.
+
+**If you add a test, update the counts.** The README, `SKILLS.md`,
+`BUGFIXES.md` and `RETROSPECTIVE.md` quote how many tests and doctests the
+repository has, and CI fails if any of those numbers is stale. Run
+`python tools/check_doc_test_count.py` to see what the repository actually
+has.
 
 ## Adding a notebook
 

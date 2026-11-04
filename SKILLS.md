@@ -50,7 +50,7 @@ gradient is ●, because nobody can say whether it learned anything.
 |---|:--:|---|---|
 | **Statistical inference** | ●●● | [RDD bank recovery](notebooks/02-statistics/01-regression-discontinuity-bank-recovery.ipynb) | Notebook results |
 | **Causal inference** | ●●● | Same — regression discontinuity design with bandwidth sensitivity | Notebook results |
-| **Algorithm implementation** | ●●● | [`src/ml_from_scratch/`](src/ml_from_scratch/) | 48 tests, 54 doctests |
+| **Algorithm implementation** | ●●● | [`src/ml_from_scratch/`](src/ml_from_scratch/) | 59 tests, 54 doctests |
 | **Data wrangling** | ●●● | [Credit card approvals](notebooks/03-machine-learning/02-credit-card-approvals.ipynb) | Pipeline fixes the train/test leakage; held-out score reported |
 | **Classical ML** | ●●● | [Song genres](notebooks/03-machine-learning/01-classify-song-genres-pca.ipynb), [Credit card](notebooks/03-machine-learning/02-credit-card-approvals.ipynb) | Notebook results |
 | **Dimensionality reduction** | ●●● | [Song genres](notebooks/03-machine-learning/01-classify-song-genres-pca.ipynb) | Notebook results |

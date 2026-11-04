@@ -20,6 +20,13 @@ others (it gives Smith -> SNAT where some references give SMAD). If
 *available* cannot change the notebook's conclusions either way - see the
 caveat at the end of the notebook, which is the real limitation of this
 approach.
+
+**When neither implementation is installed** the module still imports, so the
+notebook's `from nysiis_compat import nysiis` keeps working, but calling
+`nysiis` raises an `ImportError` naming the packages that would fix it. The
+alternative, binding the name to `None`, made every call fail with
+`TypeError: 'NoneType' object is not callable`, which says nothing about the
+cause.
 """
 
 from __future__ import annotations
@@ -48,6 +55,29 @@ except ImportError:  # pragma: no cover - depends on the environment
             return _encoder.encode(name)
 
         BACKEND = "abydos"
-    except ImportError:  # pragma: no cover
-        nysiis = None
+    except ImportError:  # pragma: no cover - depends on the environment
+
+        def nysiis(name: str) -> str:
+            """Compute the NYSIIS phonetic key for a name.
+
+            Args:
+                name: Any string. Non-alphabetic characters are discarded.
+
+            Returns:
+                str: The uppercase phonetic key.
+
+            Raises:
+                ImportError: Always. No NYSIIS implementation is installed, so
+                    there is no key to return.
+            """
+            # Binding the name to None instead would make every call fail with
+            # "TypeError: 'NoneType' object is not callable", which says
+            # nothing about the two packages that would fix it.
+            raise ImportError(
+                "No NYSIIS implementation is installed. Install one with "
+                "`pip install abydos` (pure Python, installs everywhere) or "
+                "`pip install fuzzy` (needs a C compiler), then import this "
+                "module again."
+            )
+
         BACKEND = None

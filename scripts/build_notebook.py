@@ -128,6 +128,16 @@ def build(directory: Path) -> Path | None:
                         c.source = c.source.replace(f"from {mod} import "
                                                    f"competition_dir\n", "")
 
+        # nbformat gives every cell a random identifier, which makes the build
+        # irreproducible: rebuilding an unchanged source produces a diff in
+        # every generated notebook, so no check of the form "rebuild and see
+        # whether the artefact changed" can be written, and the convention
+        # "edit the .py, never the .ipynb" cannot be enforced. Position-based
+        # identifiers depend on nothing but the cell order, so they stay put
+        # when the source changes and rebuild byte for byte when it does not.
+        for index, cell in enumerate(cells):
+            cell.id = f"cell-{index:03d}"
+
         # A syntax error in one cell surfaces as a confusing failure much later
         # during execution, so it is worth catching here at build time.
         for i, cell in enumerate(cells):

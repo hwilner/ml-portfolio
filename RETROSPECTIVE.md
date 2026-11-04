@@ -30,7 +30,7 @@ That was accurate when written. It is no longer.
 
 ```
 19 notebooks    19 executing    0 failing
-48 package tests + 54 doctests + 4 module doctests    0 failing
+59 package tests + 54 doctests + 4 module doctests    0 failing
 ```
 
 This matters for the retrospective, because a large share of the review's
@@ -758,11 +758,13 @@ finds this class of bug. That is now enforced by running all 19 notebooks in CI
 
 # Part 8 — What is still not done
 
-The external review is right about all of this, and none of it is finished.
+The external review is right about all of this. Most of it is still not
+finished; the one item that has since been done is marked as such below.
 
 | Item | Status | Priority |
 |---|---|---|
-| **CI** running tests, doctests, lint and notebook execution | absent | **High** — the single most valuable addition |
+| **CI** running tests, doctests and artefact freshness | **added 2026-11-04** — see below | done for the package; notebook *execution* still not in CI |
+| **CI running notebook execution** | absent — deliberately, see below | Medium |
 | **Exact dependency lock** (`uv.lock`) | absent — `requirements.txt` uses `>=` | High |
 | **Checksums for downloaded datasets** | absent | Medium |
 | **`notebooks/historical/` vs `notebooks/modernised/` split** | not done | Medium — see below |
@@ -772,11 +774,29 @@ The external review is right about all of this, and none of it is finished.
 Two of these deserve elaboration.
 
 **CI is the highest-value item.** The repository already has the thing CI needs
-to be valuable — 19 notebooks that execute, 48 tests, 54 doctests. Wiring that
+to be valuable — 19 notebooks that execute, 59 tests, 54 doctests. Wiring that
 into GitHub Actions costs about twenty lines and makes the verification claim
 continuous rather than a one-off. It also directly prevents the regression
 class documented above, since the silent bugs were silent only because nobody
 re-ran the notebooks after editing them.
+
+> **Added 2026-11-04.** `.github/workflows/ci.yml` now runs the behavioural
+> tests, the package doctests and the fetch-script doctests on Python 3.10,
+> 3.11 and 3.12; it rebuilds every notebook from its `.py` source and fails if
+> a committed `.ipynb` differs; and it checks that the counts quoted in the
+> documentation still match the repository. Making the notebook check
+> possible required giving `scripts/build_notebook.py` deterministic cell
+> identifiers, because `nbformat` assigns random ones and the build was
+> therefore never reproducible — no "rebuild and compare" check could be
+> written at all.
+>
+> **Notebook execution is deliberately not in CI.** Executing the notebooks
+> needs the whole ML stack and two third-party corpora that are fetched
+> rather than committed, and the two notebooks that use them exit with a
+> clear message when the data is absent. A CI job that ran them would be red
+> on a fresh clone for a reason that has nothing to do with the code. The
+> package checks are the part that can be green everywhere, so those are the
+> part that is automated.
 
 **Notebook outputs should be committed.** A reviewer on GitHub reads the
 rendered notebook, not the code. Outputs were stripped during the debugging pass

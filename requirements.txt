@@ -32,5 +32,13 @@ tpot>=1.0
 sqlalchemy>=2.0
 psycopg2-binary>=2.9
 
+# Notebook tooling. scripts/build_notebook.py compiles the .py sources into
+# the .ipynb artefacts and scripts/run_notebooks.py executes them; neither
+# runs without these, and the pre-pull-request checklist in CONTRIBUTING.md
+# asks for both.
+nbformat>=5.7
+nbclient>=0.8
+nbconvert>=7.0
+
 # Testing
 pytest>=7.4

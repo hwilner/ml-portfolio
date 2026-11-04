@@ -7,12 +7,15 @@ name = "ml-from-scratch"
 version = "1.0.0"
 description = "NumPy-only implementations of core ML algorithms, written from first principles."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
-test = ["pytest>=7.4"]
+# `abydos` is here because `src/nysiis_compat.py` carries a doctest that
+# needs a NYSIIS implementation. Without one the doctest cannot run, and a
+# doctest nobody runs is documentation, not a check.
+test = ["pytest>=7.4", "abydos>=0.4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
